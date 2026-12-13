@@ -4,6 +4,8 @@ version = "0.9.3"
 edition = "2024"
 authors = ["Oliver Siegmar <oliver@siegmar.de>"]
 license = "MIT"
+# Distributed through GitHub releases and Homebrew only.
+publish = false
 
 [lints.rust]
 unsafe_code = "deny"
