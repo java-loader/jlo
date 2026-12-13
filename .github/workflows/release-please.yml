@@ -79,7 +79,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          # A fixed image: the binary links the runner's glibc, so a newer one
+          # can raise the oldest system the release runs on.
+          - os: ubuntu-24.04
             arch: x86_64
             package: jlo-linux-x86_64
           - os: ubuntu-24.04-arm
@@ -106,7 +108,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zsh
 
       - name: Build and test
-        run: cargo test --release
+        run: cargo test --locked --release
         env:
           RUST_BACKTRACE: full
 

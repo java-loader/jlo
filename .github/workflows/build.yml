@@ -22,10 +22,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Rustdoc
-        run: cargo doc --no-deps
+        run: cargo doc --locked --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
 
@@ -37,12 +37,15 @@ jobs:
 
       - name: Check advisories, licenses, bans and sources
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          arguments: --all-features --locked
 
   build:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
+          # The images release-please.yml builds on.
+          - os: ubuntu-24.04
             arch: x86_64
             package: jlo-linux-x86_64
           - os: ubuntu-24.04-arm
@@ -75,7 +78,7 @@ jobs:
           key: jdk-store-${{ matrix.os }}-${{ matrix.arch }}
 
       - name: Build release
-        run: cargo test --release
+        run: cargo test --locked --release
         env:
           RUST_BACKTRACE: full
 
@@ -85,7 +88,7 @@ jobs:
       # their own shell directive. SC1090/SC1091: every stub sources a file
       # chosen at runtime by design.
       - name: ShellCheck
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.package == 'jlo-linux-x86_64'
         run: |
           shellcheck shell/*.sh install.sh
           export HOME="$RUNNER_TEMP/sc" JLO_HOME="$RUNNER_TEMP/sc/.jlo"
