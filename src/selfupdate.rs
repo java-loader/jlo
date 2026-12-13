@@ -220,7 +220,7 @@ fn check_owned(layout: &Layout) -> Result<(), CommandError> {
             "this J'Lo is not the one installed at {:?}, the only one selfupdate replaces.",
             layout.binary()
         ),
-        "Update it the way it was installed: 'brew upgrade jlo' for Homebrew, ./install-local.sh for a local build.",
+        "Update it the way it was installed: 'brew upgrade jlo' for Homebrew, a new build for a local one.",
     ))
 }
 

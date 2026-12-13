@@ -1639,9 +1639,9 @@ fn publish_self_renames_the_staged_binary_into_the_layout() {
     );
 }
 
-/// `install-local.sh` and a re-run both run the binary that is *already*
-/// published. Renaming it onto itself would be a no-op at best, so the verb
-/// has to recognise that case rather than trip over it.
+/// `__install --publish-self` run from the binary that is *already* published.
+/// Renaming it onto itself would be a no-op at best, so the verb has to
+/// recognise that case rather than trip over it.
 #[test]
 fn publish_self_is_a_no_op_when_the_binary_is_already_in_place() {
     let (dir, _) = install(None);
