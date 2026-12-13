@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.4](https://github.com/java-loader/jlo/compare/jlo-bin-v0.9.3...jlo-bin-v0.9.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* give up on a server that stops answering ([75a2ae5](https://github.com/java-loader/jlo/commit/75a2ae513237dc82507e3c769ca37c8c787bdbbf))
+* **list:** offer early-access builds only up to the newest major built ([85dc245](https://github.com/java-loader/jlo/commit/85dc2454fa304054a3dde7f153dd764d3894d6a2))
+* **selfupdate:** drop the hint to a script the repository does not have ([1db439d](https://github.com/java-loader/jlo/commit/1db439d8e82ae46ace214c08cd5c4956cc65fcf5))
+
 ## [0.9.3](https://github.com/java-loader/jlo/compare/jlo-bin-v0.9.2...jlo-bin-v0.9.3) (2026-11-22)
 
 
