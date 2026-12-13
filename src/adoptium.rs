@@ -174,9 +174,10 @@ struct ReleaseInfo {
     /// The newest major with a GA build.
     #[serde(default)]
     most_recent_feature_release: Option<i64>,
-    /// The newest major with any build at all.
+    /// The newest major with any build at all. Not `tip_version`: that is the
+    /// major upstream is developing, which Adoptium may not have built yet.
     #[serde(default)]
-    tip_version: Option<i64>,
+    most_recent_feature_version: Option<i64>,
 }
 
 impl ReleaseInfo {
@@ -184,9 +185,9 @@ impl ReleaseInfo {
     /// stream previews its next *patch*, not a name worth listing.
     fn unreleased_majors(&self) -> impl Iterator<Item = i64> {
         self.most_recent_feature_release
-            .zip(self.tip_version)
+            .zip(self.most_recent_feature_version)
             .into_iter()
-            .flat_map(|(released, tip)| released + 1..=tip)
+            .flat_map(|(released, newest)| released + 1..=newest)
     }
 }
 
@@ -777,24 +778,28 @@ mod tests {
             .create()
     }
 
-    fn releases_with_tip(majors: &[i64], released: i64, tip: i64) -> String {
+    /// `tip_version` is one past the newest build, as it is between upstream
+    /// opening a major and Adoptium first building it.
+    fn releases_with_newest_build(majors: &[i64], released: i64, newest: i64) -> String {
         serde_json::json!({
             "available_releases": majors,
             "most_recent_feature_release": released,
-            "tip_version": tip,
+            "most_recent_feature_version": newest,
+            "tip_version": newest + 1,
         })
         .to_string()
     }
 
-    /// Only majors above the newest release are offered as a pre-release
-    /// stream. 26's stream is live too, but it previews the next patch of a
-    /// released major, so it is not a name the listing offers.
+    /// Only majors above the newest release, up to the newest one with a build,
+    /// are offered as a pre-release stream. 26's stream is live too, but it
+    /// previews the next patch of a released major, so it is not a name the
+    /// listing offers.
     #[test]
     fn available_jdks_offers_the_pre_release_stream_of_every_unreleased_major() {
         let mut server = mockito::Server::new();
         let _r = server
             .mock("GET", "/v3/info/available_releases")
-            .with_body(releases_with_tip(&[25, 26], 26, 28))
+            .with_body(releases_with_newest_build(&[25, 26], 26, 28))
             .create();
         let _a25 = major_mock(&mut server, 25, 200, &asset_body("25.0.4+101.0.LTS"));
         let _a26 = major_mock(&mut server, 26, 200, &asset_body("26.0.1+9"));
@@ -803,9 +808,11 @@ mod tests {
         let _ea28 = ea_mock(&mut server, 28, 200, EA_FIXTURE);
 
         let client = AdoptiumClient::new(server.url());
-        let jdks = client.available_jdks().unwrap().jdks;
+        let catalogue = client.available_jdks().unwrap();
 
-        let rows: Vec<_> = jdks
+        assert_eq!(catalogue.failed, [], "a major without builds is not asked");
+        let rows: Vec<_> = catalogue
+            .jdks
             .iter()
             .map(|j| (j.version.as_str(), j.request.to_string()))
             .collect();
@@ -829,7 +836,7 @@ mod tests {
         let mut server = mockito::Server::new();
         let _r = server
             .mock("GET", "/v3/info/available_releases")
-            .with_body(releases_with_tip(&[26], 26, 28))
+            .with_body(releases_with_newest_build(&[26], 26, 28))
             .create();
         let _a26 = major_mock(&mut server, 26, 200, &asset_body("26.0.1+9"));
         let _ea27 = ea_mock(&mut server, 27, 500, "boom");
