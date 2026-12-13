@@ -9,10 +9,20 @@ use std::env;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Component, Path};
+use std::time::Duration;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::{Agent, Body};
 
 const USER_AGENT: &str = concat!("J'Lo/", env!("CARGO_PKG_VERSION"));
+
+/// How long a connection may take to open, TLS handshake included. The DNS
+/// lookup before it is the system resolver's and not covered.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long a server may stay silent. Per read and not for the whole response:
+/// a JDK is some 200 MB, and a slow line that keeps delivering is fine. It
+/// also bounds the wait after a first Ctrl-C, which is noticed between reads.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The HTTP agent for every remote.
 ///
@@ -21,9 +31,15 @@ const USER_AGENT: &str = concat!("J'Lo/", env!("CARGO_PKG_VERSION"));
 /// first https request if it was not compiled in; native-tls with the
 /// platform trust store is what TLS-intercepting corporate proxies need.
 pub(crate) fn agent() -> Agent {
+    agent_with(READ_TIMEOUT)
+}
+
+fn agent_with(read_timeout: Duration) -> Agent {
     Agent::config_builder()
         .user_agent(USER_AGENT)
         .http_status_as_error(false)
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_per_read(Some(read_timeout))
         .tls_config(
             TlsConfig::builder()
                 .provider(TlsProvider::NativeTls)
@@ -954,6 +970,47 @@ mod tests {
             format!("{err:#}").contains("checksum mismatch"),
             "got: {err:#}"
         );
+    }
+
+    /// A server that goes silent mid-body. mockito cannot play one, so this is
+    /// a bare socket. It hangs up after a while, so that a client without a
+    /// timeout fails the test instead of blocking it, and its thread is not
+    /// joined, because a client that never connects would leave it waiting.
+    #[test]
+    fn a_stalled_download_fails_instead_of_hanging() {
+        use std::net::TcpListener;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/pkg.tar.gz", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let _ = socket.read(&mut request).unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n0123456789")
+                .unwrap();
+            thread::sleep(Duration::from_secs(10));
+        });
+
+        let client = AdoptiumClient {
+            agent: agent_with(Duration::from_secs(1)),
+            base_url: String::new(),
+        };
+        let mut file = tempfile::tempfile().unwrap();
+        let err = client
+            .download(
+                &fake_metadata(url, FAKE_PACKAGE_CHECKSUM),
+                &mut file,
+                &InstallUi::hidden(),
+                Cancel::process(),
+            )
+            .unwrap_err();
+
+        let message = format!("{err:#}");
+        assert!(message.contains("could not read package data"), "{message}");
+        assert!(message.contains("timeout"), "{message}");
+        assert_eq!(file.metadata().unwrap().len(), 10);
     }
 
     #[test]
